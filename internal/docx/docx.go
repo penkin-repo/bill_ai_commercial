@@ -186,14 +186,9 @@ func GenerateProposal(inv models.Invoice, company models.MyCompany, templatePath
 		return 0
 	}
 
-	// Discount as a percentage (e.g. 7 for 7%)
+	// Discount as a percentage (e.g. 7 for 7%) — calculated from product-only total
 	var discountPct float64
-	if inv.Subtotal > 0 {
-		discountPct = math.Round(inv.Discount/inv.Subtotal*100*100) / 100
-	}
-	totalWithoutVat := inv.Total - inv.VatAmount
-	totalWithDelivery := inv.Total + inv.DeliveryCost       // after discount
-	subtotalWithDelivery := inv.Subtotal + inv.DeliveryCost // before discount
+	// NOTE: discountPct calculated after totalProductOnly loop below
 
 	// Pre-calculate product-only total (excludes delivery) for template 3
 	var totalProductOnly float64
@@ -207,8 +202,20 @@ func GenerateProposal(inv models.Invoice, company models.MyCompany, templatePath
 		totalProductOnly += productOnly
 	}
 
+	// Discount percentage from product-only total (not from subtotal which includes delivery)
+	if totalProductOnly > 0 {
+		discountPct = math.Round(inv.Discount/totalProductOnly*100*100) / 100
+	}
+
+	// inv.Subtotal already includes delivery (each row.amount = product + delivery)
+	// so DO NOT add inv.DeliveryCost again
+	subtotalWithDelivery := inv.Subtotal                         // before discount, product + delivery
+	productAfterDiscount := totalProductOnly - inv.Discount      // product only, after discount
+	totalWithDelivery := productAfterDiscount + inv.DeliveryCost // after discount, product + delivery
+	totalWithoutVat := inv.Total - inv.VatAmount
+
 	// subtotalNet = Subtotal without VAT (pre-discount)
-	// Use in templates 1/2 where НДС is shown but discount is NOT: СУММА_НЕТТО + НДС_СУММА = СУММА
+	// Use in templates 1/2 where НДС is shown but discount is NOT: СУММА_НЕТТО+НДС_СУММА=СУММА
 	var subtotalNet float64
 	if inv.VatMode == "included" && vatRate > 0 {
 		subtotalNet = math.Round(inv.Subtotal/(1+vatRate)*100) / 100
@@ -222,24 +229,24 @@ func GenerateProposal(inv models.Invoice, company models.MyCompany, templatePath
 		"{{ДНИ_ИЗГОТОВЛЕНИЯ}}":   strconv.Itoa(inv.ManufacturingDays),
 		"{{ДНИ_ДОСТАВКИ}}":       inv.DeliveryCity, // free-text field: "10" or "10-12"
 		"{{ГОРОД_ИМ}}":           settings["default_delivery_city_nom"],
-		"{{СТОИМОСТЬ_ДОСТАВКИ}}": fmtMoney(inv.DeliveryCost),
+		"{{СТОИМОСТЬ_ДОСТАВКИ}}": fmtMoneyInt(inv.DeliveryCost),
 		"{{ТЕКСТ_ДОСТАВКИ}}":     settings["default_delivery_text"],
 		"{{БОРДЮР}}":             borderText,
 		"{{СКЛАД}}":              settings["default_warehouse"],
 		// === PRE-DISCOUNT totals (templates 1/2 without discount row) ===
-		"{{СУММА}}":           fmtMoney(inv.Subtotal),        // total incl.VAT, BEFORE discount (product + delivery)
+		"{{СУММА}}":           fmtMoneyInt(inv.Subtotal),     // total incl.VAT, BEFORE discount (product + delivery)
 		"{{СУММА_ПРОДУКЦИИ}}": fmtMoneyInt(totalProductOnly), // total product ONLY, BEFORE discount (template 3)
-		"{{СУММА_НЕТТО}}":     fmtMoney(subtotalNet),         // total excl.VAT, BEFORE discount — СУММА_НЕТТО+НДС_СУММА=СУММА
-		"{{НДС_СУММА}}":       fmtMoney(inv.VatAmount),       // VAT from Subtotal (pre-discount)
+		"{{СУММА_НЕТТО}}":     fmtMoneyInt(subtotalNet),      // total excl.VAT, BEFORE discount — СУММА_НЕТТО+НДС_СУММА=СУММА
+		"{{НДС_СУММА}}":       fmtMoneyInt(inv.VatAmount),    // VAT from Subtotal (pre-discount)
 		"{{НДС_ПРОЦЕНТ}}":     strconv.Itoa(int(math.Round(vatRate * 100))),
 		"{{ИТОГО_ДО_СКИДКИ}}": fmtMoneyInt(subtotalWithDelivery),
 		// === POST-DISCOUNT totals (template 3 with discount row) ===
-		"{{ИТОГО}}":             fmtMoneyInt(inv.Total),       // total incl.VAT, AFTER discount
-		"{{ИТОГО_БЕЗ_НДС}}":     fmtMoneyInt(totalWithoutVat), // total excl.VAT, AFTER discount (= ИТОГО - НДС_СУММА)
+		"{{ИТОГО}}":             fmtMoneyInt(productAfterDiscount), // product ONLY after discount (template 3 product column)
+		"{{ИТОГО_БЕЗ_НДС}}":     fmtMoneyInt(totalWithoutVat),      // total excl.VAT, AFTER discount
 		"{{ИТОГО_ПРОПИСЬЮ}}":    inv.TotalWords,
-		"{{СКИДКА}}":            fmtMoney(inv.Discount),
+		"{{СКИДКА}}":            fmtMoneyInt(inv.Discount),
 		"{{СКИДКА_ПРОЦЕНТ}}":    strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", discountPct), "0"), "."),
-		"{{СУММА_С_ДОСТАВКОЙ}}": fmtMoneyInt(totalWithDelivery),
+		"{{СУММА_С_ДОСТАВКОЙ}}": fmtMoneyInt(totalWithDelivery), // product after discount + delivery (grand total)
 	}
 
 	for _, f := range r.File {

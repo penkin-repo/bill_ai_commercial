@@ -318,13 +318,24 @@ func buildProductFullTitle(name, code, collection, color string, isCurb bool, cu
 	code = strings.TrimSpace(code)
 	collection = strings.TrimSpace(collection)
 	color = strings.TrimSpace(color)
-	
+
 	// Удаляем символ ® из всех компонентов названия
 	name = strings.ReplaceAll(name, "®", "")
 	code = strings.ReplaceAll(code, "®", "")
 	collection = strings.ReplaceAll(collection, "®", "")
 	color = strings.ReplaceAll(color, "®", "")
-	
+
+	// Убираем дублирование: если name уже оканчивается на color и/или collection — отрезаем
+	// normalizeYo нужен для сравнения е/ё (напр. "Черный" в Title vs "Чёрный" в Modifications)
+	nameLower := strings.ToLower(normalizeYo(name))
+	if color != "" && strings.HasSuffix(nameLower, " "+strings.ToLower(normalizeYo(color))) {
+		name = strings.TrimSpace(name[:len(name)-len(color)-1])
+		nameLower = strings.ToLower(normalizeYo(name))
+	}
+	if collection != "" && strings.HasSuffix(nameLower, " "+strings.ToLower(normalizeYo(collection))) {
+		name = strings.TrimSpace(name[:len(name)-len(collection)-1])
+	}
+
 	if name == "" && !isCurb {
 		return ""
 	}
@@ -347,16 +358,19 @@ func buildProductFullTitle(name, code, collection, color string, isCurb bool, cu
 	if code != "" {
 		base += " " + code
 	}
-	if collection != "" || color != "" {
-		base += ","
-		if collection != "" {
-			base += " " + collection
-		}
-		if color != "" {
-			base += ", " + color
-		}
+	if collection != "" {
+		base += ", " + collection
+	}
+	if color != "" {
+		base += ", " + color
 	}
 	return strings.TrimSpace(base)
+}
+
+func normalizeYo(s string) string {
+	s = strings.ReplaceAll(s, "ё", "е")
+	s = strings.ReplaceAll(s, "Ё", "Е")
+	return s
 }
 
 func isCurbProduct(name, code string, rows ...map[string]string) bool {
@@ -441,7 +455,7 @@ func detectPalletCapacity(text string, thickness int) float64 {
 	if text == "" {
 		return 0
 	}
-	
+
 	// First logic: try matched thickness if specified
 	if thickness == 60 || thickness == 80 {
 		matches := palletThicknessRegex.FindAllStringSubmatch(text, -1)

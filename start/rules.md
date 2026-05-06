@@ -51,7 +51,7 @@ Your task:
 - **Layout**: Use logical grouping (Accordions) for settings that are not frequently modified during a standard session.
 - **Manual Overrides**: Templates suggest, but the user decides. Always provide toggles to force show/hide fields like Discount or Delivery.
 - **Per-KP Text Overrides**: Text settings (Склад, Бордюр, etc.) should be stored in `conditionOverrides: Record<string, string>` in the draft. Global settings are the baseline; per-KP values override without changing global defaults.
-- **Document Money Formatting Rule**: In generated DOCX/PDF documents, all money values must use spaces as thousand separators. Stock-price and row-total columns (`ЦЕНА_СКЛАД` / `ЦЕНА_СКЛАД_БЕЗ_НДС`, `ИТОГО_ПОЗ` / `СУММА_ПОЗ`) must additionally be rounded to integers. Trailing `,00` must be suppressed for whole-ruble amounts (e.g. write `450 072` not `450 072,00`).
+- **Document Money Formatting Rule**: In generated DOCX/PDF documents, ALL money values must be rounded to integers (no kopecks) and use spaces as thousand separators (e.g. `450 072` not `450 072,00`). This applies to global totals (`СУММА`, `СУММА_НЕТТО`, `НДС_СУММА`, `ИТОГО`, `ИТОГО_БЕЗ_НДС`, `СКИДКА`, `СТОИМОСТЬ_ДОСТАВКИ`, etc.) and per-row values (`ЦЕНА_СКЛАД`, `СУММА_ПОЗ`, `ИТОГО_ПОЗ`, etc.). Use `fmtMoneyInt` for all money tags in `docx.go`.
 - **Input Safety Rules**:
   - NEVER use `type="number"` for user-facing inputs — use `type="text" inputMode="numeric"` to avoid browser quirks (leading zeros, drag, arrow increments).
   - Always add `onDragStart={e => e.preventDefault()}` to all inputs to block accidental drag-copy.

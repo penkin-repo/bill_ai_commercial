@@ -327,3 +327,46 @@ On app restart, all React state (AppContext) is lost. `activeConditions` and `co
 - Fix (`InvoiceItemsTable.tsx`):
   - Display: `Math.round(rawPallets + 1e-9)` guarantees integer display.
   - Input blur: `Math.round(val)` ensures user-entered pallet count is also an integer.
+
+**[FIX 2026-05-06] Invoice totals: double delivery + discount applied to delivery**
+- Report (client): "Итого вкл. НДС" in last column = 239 850 (should be 200 175). Discount applied to delivery too. Grand total wrong.
+- Root cause (3 issues):
+  1. Backend: `subtotalWithDelivery = inv.Subtotal + inv.DeliveryCost` but `inv.Subtotal` already includes delivery (row.amount = product+delivery) → delivery double-counted.
+  2. Frontend: discount applied to `itemsTotal` (product+delivery) instead of product-only portion.
+  3. UI: "Стоимость продукции" showed `subtotal` (incl. delivery); "Итого вкл. НДС" = `subtotal + delivery` (triple!).
+- Fix:
+  - `docx.go`: `subtotalWithDelivery = inv.Subtotal` (no `+DeliveryCost`); `{{ИТОГО}} = productAfterDiscount` (product only after discount); `{{СУММА_С_ДОСТАВКОЙ}} = productAfterDiscount + delivery`; `discountPct` from `totalProductOnly`.
+  - `useInvoiceForm.ts`: `finalTotal` discount applies to `(itemsTotal - totalDeliveryCost)` only.
+  - `InvoicePage.tsx`: `inv.discount` = `(subtotal - totalDeliveryCost) * pct / 100`.
+  - `InvoiceTotalsSummary.tsx`: "Стоимость продукции" = `subtotal - delivery`; "Итого вкл. НДС" = `subtotal` (already includes delivery).
+- Correct result (client's example: product=160 500, delivery=39 675, discount=5%):
+  - СУММА_ПРОДУКЦИИ = 160 500; ИТОГО_ДО_СКИДКИ = 200 175; Скидка = 8 025; ИТОГО = 152 475; СУММА_С_ДОСТАВКОЙ = 192 150.
+
+**[FIX 2026-05-06] CSV parsing: duplicate collection/color in product names**
+- Report: products whose parent Title lacks `(Код)` in parentheses had collection/color duplicated.
+  - "Антик Искусственный камень Шунгит", Искусственный камень, Шунгит
+  - "Антик Листопад Гранит Хаски", Листопад гранит, Хаски
+  - "Треугольник Красный", Красный; "Треугольник Черный",, Чёрный (е/ё mismatch)
+  - "Соты Серый", Серый; "Соты Искусственный камень",, Доломит (double comma)
+- Root cause (3 issues):
+  1. `parseNameAndCode` returns entire Title as `name` when no `()` present → `buildProductFullTitle` appends collection/color again.
+  2. Formatting produced double comma `,,` when collection was empty but color was present.
+  3. Suffix-match missed `е` vs `ё` mismatch ("Черный" ≠ "Чёрный").
+- Fix (`internal/database/seed.go`):
+  - `buildProductFullTitle`: strip trailing `color` and `collection` from `name` via case-insensitive suffix matching.
+  - Added `normalizeYo()` helper (ё→е) for correct suffix comparison.
+  - Rewrote collection/color concatenation: each gets independent `", "` prefix — no double comma.
+- Result after fix:
+  - `Тротуарная плитка "Антик", Искусственный камень, Шунгит`
+  - `Тротуарная плитка "Антик", Листопад гранит, Хаски`
+  - `Тротуарная плитка "Треугольник", Чёрный`
+  - `Тротуарная плитка "Соты Искусственный камень", Доломит`
+  - `Тротуарная плитка "Соты", Серый`
+
+**[HOTFIX 2026-05-06] DOCX: remaining global totals still showed kopecks**
+- Report: generated document showed "71 163,93 руб." for ИТОГО без НДС and "15 656,07 руб." for НДС — not rounded to integers.
+- Root cause: `{{СУММА_НЕТТО}}` and `{{НДС_СУММА}}` still used `fmtMoney` (decimal), while other totals already used `fmtMoneyInt`.
+- Fix (`internal/docx/docx.go`): switched ALL remaining global money tags to `fmtMoneyInt`:
+  - `{{СУММА}}`, `{{СУММА_НЕТТО}}`, `{{НДС_СУММА}}`, `{{СКИДКА}}`, `{{СТОИМОСТЬ_ДОСТАВКИ}}`.
+- Result: every money value in generated DOCX/PDF is now integer-rounded with spaced thousands. No kopecks anywhere.
+- Documentation: updated `rules.md` (Document Money Formatting Rule) and `context.md` (RECENT FIXES).

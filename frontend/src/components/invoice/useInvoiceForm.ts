@@ -236,9 +236,11 @@ export function useInvoiceForm(
   }, [rows]);
 
   const finalTotal = useMemo(() => {
-    const disc = itemsTotal * (discountPercent / 100);
+    // Discount applies ONLY to product portion, NOT to delivery
+    const productOnly = itemsTotal - totalDeliveryCost;
+    const disc = productOnly * (discountPercent / 100);
     return Math.max(0, itemsTotal - disc);
-  }, [itemsTotal, discountPercent]);
+  }, [itemsTotal, totalDeliveryCost, discountPercent]);
 
   const totalWords = useMemo(() => numberToWords(finalTotal), [finalTotal]);
 

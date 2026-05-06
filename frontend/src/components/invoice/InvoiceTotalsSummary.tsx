@@ -15,12 +15,13 @@ type Props = {
 export function InvoiceTotalsSummary({
   subtotal, vatAmount, deliveryCostTotal = 0, discountPct, total, totalWords, vatMode, vatRate, itemsTotal,
 }: Props) {
-  // discount in rubles = itemsTotal * discountPct / 100
-  const discountRubles = discountPct > 0 ? Math.round(itemsTotal * discountPct / 100 * 100) / 100 : 0;
-  const productAfterDiscount = itemsTotal - discountRubles;
+  // Product-only amount (subtotal already includes delivery)
+  const productOnly = subtotal - deliveryCostTotal;
+  // discount in rubles = productOnly * discountPct / 100 (discount applies ONLY to product)
+  const discountRubles = discountPct > 0 ? Math.round(productOnly * discountPct / 100 * 100) / 100 : 0;
+  const productAfterDiscount = productOnly - discountRubles;
   const hasDelivery = deliveryCostTotal > 0;
   const hasDiscount = discountPct > 0;
-  const subtotalWithDelivery = subtotal + deliveryCostTotal;
 
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
@@ -40,13 +41,13 @@ export function InvoiceTotalsSummary({
         {/* Table rows */}
         <div className="px-5 py-4 space-y-0 divide-y divide-slate-100">
 
-          {/* Product subtotal */}
+          {/* Product subtotal (without delivery) */}
           <div className="flex justify-between items-center py-2.5">
             <span className="text-[11px] text-slate-600 font-semibold uppercase tracking-wider">
               Стоимость продукции
             </span>
             <span className="font-black text-slate-800 font-mono text-sm tabular-nums">
-              {formatMoney(subtotal)} ₽
+              {formatMoney(productOnly)} ₽
             </span>
           </div>
 
@@ -84,14 +85,14 @@ export function InvoiceTotalsSummary({
             </div>
           )}
 
-          {/* Subtotal with delivery (before discount) */}
+          {/* Subtotal with delivery (before discount) — subtotal already includes delivery */}
           {hasDelivery && (
             <div className="flex justify-between items-center py-2.5 bg-slate-100/60 -mx-5 px-5">
               <span className="text-[11px] text-slate-600 font-semibold uppercase tracking-wider">
                 Итого вкл. НДС
               </span>
               <span className="font-black text-slate-800 font-mono text-sm tabular-nums">
-                {formatMoney(subtotalWithDelivery)} ₽
+                {formatMoney(subtotal)} ₽
               </span>
             </div>
           )}

@@ -305,8 +305,8 @@ export function InvoicePage() {
       manufacturing_days: typeof manufacturingDays === 'string' ? Number(manufacturingDays) || 0 : manufacturingDays,
       delivery_city: deliveryDays,
       delivery_cost: showDelivery ? totalDeliveryCost : 0,
-      // discount stored as %, must send to Go as rubles (itemsTotal * pct / 100)
-      discount: showDiscount ? Math.round(itemsTotal * (Number(discount) || 0) / 100 * 100) / 100 : 0,
+      // discount stored as %, must send to Go as rubles — applies ONLY to product (excl. delivery)
+      discount: showDiscount ? Math.round((subtotal - totalDeliveryCost) * (Number(discount) || 0) / 100 * 100) / 100 : 0,
       header_type: '',
     });
 

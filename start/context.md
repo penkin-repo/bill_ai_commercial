@@ -41,11 +41,11 @@ A tool to generate 3 types of commercial offers (KP) based on Word templates, wi
   - parse and validate only on `onBlur`;
   - supports `0`, `0.2`, `0,2`, `14.` without losing separators while typing.
 - Root-cause fix for repeated decimal bug: the problematic field was pallet capacity (`НА ПАЛЛЕТЕ`) using direct numeric commit on each keystroke. It now uses local raw string state and commits parsed value only on blur.
-- Generated document formatting: table columns `ЦЕНА_СКЛАД` and `ИТОГО_ПОЗ` now use integer rounding and thousands separators (spaces) for final DOCX/PDF output.
-- Final doc-format root cause: the active template used alternate tags (`ЦЕНА_СКЛАД_БЕЗ_НДС`, `СУММА_ПОЗ`, and right-side totals), so integer+thousands formatting was extended to those replacements as well.
-- Final normalization for generated docs: all money values now include spaced thousands formatting; stock-price and row-total columns still use integer rounding by requirement.
+- Generated document formatting: ALL money values in DOCX/PDF now use integer rounding (`fmtMoneyInt`) and spaces as thousand separators — including global totals (`СУММА`, `СУММА_НЕТТО`, `НДС_СУММА`, `ИТОГО`, `ИТОГО_БЕЗ_НДС`, `СКИДКА`, `СТОИМОСТЬ_ДОСТАВКИ`) and per-row values (`ЦЕНА_СКЛАД`, `СУММА_ПОЗ`, `ИТОГО_ПОЗ`). No kopecks in any money field.
 - Added global tag `{{СУММА_ПРОДУКЦИИ}}` for template 3: total product-only amount (excluding delivery) before discount.
 - Suppressed trailing `,00` in generated DOCX/PDF money values: whole-ruble amounts now render without decimal part (e.g. `450 072` instead of `450 072,00`).
 - Fixed `{{СУММА_ПРОДУКЦИИ}}` rendering as 0: pre-calculate `totalProductOnly` before building the replacements map (it was previously accumulated inside the XML loop, after the map was already built).
 - Fixed UI delivery total not updating: replaced `totalPallets * globalDeliveryCost` with `sum(rowDelivery)` in `useInvoiceForm` so per-row delivery cost changes immediately reflect in the summary.
 - Fixed floating-point artifact in pallet counter display: pallet count is always an integer (Math.round) because partial pallets cannot be shipped; only pallet_capacity (units per pallet) may be fractional.
+- Fixed duplicate collection/color in parsed product names: when parent Title already contains collection and/or color as suffix (e.g. "Антик Искусственный камень Шунгит"), `buildProductFullTitle` now strips those trailing words before re-appending them in canonical format.
+- Fixed invoice totals double delivery + discount on delivery: `inv.Subtotal` already includes delivery (row.amount = product+delivery), so backend no longer adds `inv.DeliveryCost` again. Discount now applies ONLY to product portion in all layers (hook, page, summary UI, docx generation).
